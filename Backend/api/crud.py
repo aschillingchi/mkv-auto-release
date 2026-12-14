@@ -2286,6 +2286,20 @@ def _apply_scan_tracks(disc, scan_tracks: list[dict]):
             if row:
                 _reconcile_disc_title_from_scan_track(disc, row, t)
 
+        # A title this scan didn't list (e.g. now under the minimum title
+        # length) keeps the MakeMKV index from its old scan, which can now
+        # belong to a different title. Rip output is matched to rows by index,
+        # so clear the stale one rather than let two rows claim it.
+        scanned_indexes = {
+            _normalize_optional_int(t.get("index")) for t in scan_by_sf.values()
+        } - {None}
+        for row in existing_titles:
+            if (
+                str(getattr(row, "source_file", None) or "") not in scan_by_sf
+                and _normalize_optional_int(row.index) in scanned_indexes
+            ):
+                row.index = None
+
         existing_sf = set(by_sf.keys())
         max_order = max(
             (x.order_index for x in existing_titles if x.order_index is not None),

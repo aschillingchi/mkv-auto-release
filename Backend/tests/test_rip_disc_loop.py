@@ -74,16 +74,43 @@ def test_selective_rip_invokes_per_title(disc, tmp_path):
     assert all(" all " not in a for a in invoked_args)
 
 
-def test_selective_rip_uses_minlength_zero(disc, tmp_path):
-    """Per-title invocation uses --minlength=0 to bypass the global filter
-    (we already know exactly which titles we want)."""
+def test_selective_rip_uses_scan_minlength(disc, tmp_path):
+    """Per-title invocation uses the --minlength the disc was scanned with.
+
+    rip_set holds title indexes from that scan, and MakeMKV numbers titles
+    after applying --minlength, so a different value here could shift every
+    index and rip the wrong titles.
+    """
     out = tmp_path / "out"
     out.mkdir()
+    disc.min_title_length = 120
     with patch("core.disc.run_makemkv") as run_mk:
         run_mk.return_value = ("", None)
         disc.rip(str(out), mode="copy", rip_set=[42])
     args = run_mk.call_args[0][0]
-    assert "--minlength=0" in args
+    assert "--minlength=120" in args
+
+
+def test_legacy_scan_minlength_zero_is_kept(disc, tmp_path):
+    """A job scanned before the setting existed ran with 0; its rip keeps 0."""
+    out = tmp_path / "out"
+    out.mkdir()
+    disc.min_title_length = 0
+    with patch("core.disc.run_makemkv") as run_mk:
+        run_mk.return_value = ("", None)
+        disc.rip(str(out), mode="copy")
+    assert "--minlength=0" in run_mk.call_args[0][0]
+
+
+def test_unscanned_disc_uses_setting(disc, tmp_path):
+    """With no recorded scan value, the current setting applies."""
+    out = tmp_path / "out"
+    out.mkdir()
+    with patch("core.settings.load_settings", return_value={"makemkv_min_title_length": 45}), \
+            patch("core.disc.run_makemkv") as run_mk:
+        run_mk.return_value = ("", None)
+        disc.rip(str(out), mode="copy")
+    assert "--minlength=45" in run_mk.call_args[0][0]
 
 
 def test_selective_rip_returns_last_pid(disc, tmp_path):

@@ -863,6 +863,20 @@ const DV7_SCAN_GRACE_POLLS = 6;
               </ui-field>
 
               <ui-field
+                label="Minimum title length (seconds)"
+                hint="Titles shorter than this aren't listed, copied or previewed. MakeMKV's default is 120. Extras discs can hold hundreds of short clips, and copying and previewing them all takes disk space, time and memory. Use 0 to list every title. Applies to discs scanned after you save; a disc already in the drive keeps the length it was scanned with.">
+                <input class="settings-input" type="number" min="0" max="3600" step="1"
+                       data-testid="makemkv-min-title-length"
+                       [(ngModel)]="discDbLookup.makemkv_min_title_length"
+                       [disabled]="isEnvManaged('makemkv_min_title_length')"
+                       [title]="isEnvManaged('makemkv_min_title_length') ? envManagedHint : null">
+                <div class="settings-env-note" *ngIf="isEnvManaged('makemkv_min_title_length')">
+                  <ui-icon name="info" [size]="13"></ui-icon>
+                  <span>{{ envManagedHint }}</span>
+                </div>
+              </ui-field>
+
+              <ui-field
                 label="Auto-rip on insert"
                 hint="When on, copying starts automatically once a disc finishes scanning — for DiscDB hits and misses alike. For misses, link the disc to a movie or series after the copy to continue post-processing."
                 [inline]="true">
@@ -2303,6 +2317,7 @@ export class SettingsPageComponent implements OnInit, OnDestroy {
     discdb_miss_workflow_with_prefill: true,
     eject_after_copy: false,
     failed_rip_retention_days: 7,
+    makemkv_min_title_length: 120,
   };
   discDbLookupError: string | null = null;
   discDbLookupSaved: string | null = null;
@@ -3069,6 +3084,11 @@ export class SettingsPageComponent implements OnInit, OnDestroy {
     this.discDbLookup.failed_rip_retention_days = Number.isFinite(days) && this.discDbLookup.failed_rip_retention_days !== null
       ? Math.min(3650, Math.max(0, Math.round(days)))
       : 7;
+    const minLen = Number(this.discDbLookup.makemkv_min_title_length);
+    this.discDbLookup.makemkv_min_title_length =
+      Number.isFinite(minLen) && this.discDbLookup.makemkv_min_title_length !== null
+        ? Math.min(3600, Math.max(0, Math.round(minLen)))
+        : 120;
     this.systemSvc.saveDiscdbLookupConfig(this.discDbLookup).subscribe({
       next: cfg => {
         this.discDbLookup = { ...cfg };

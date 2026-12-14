@@ -395,6 +395,8 @@ export interface DiscDbLookupConfig {
   eject_after_copy: boolean;
   /** Days a failed copy's files are kept before cleanup deletes them; 0 = until dismissed (#877). */
   failed_rip_retention_days: number;
+  /** MakeMKV --minlength in seconds for new scans; shorter titles are skipped (MakeMKV default 120). */
+  makemkv_min_title_length?: number;
 }
 
 /** Auto-rip toggle (#331): rip on insert for both DiscDB hits and misses. */

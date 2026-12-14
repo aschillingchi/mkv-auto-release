@@ -38,7 +38,7 @@ from filelock import FileLock, Timeout
 
 from api import crud, database              # <- single source of truth
 from sqlalchemy.orm import Session
-from core.disc import Disc
+from core.disc import Disc, scanned_min_title_length
 from core.disc_manager import get_disc_info
 from core import settings
 from core.job_state import apply_job_state, StateViolation, StageState
@@ -3031,6 +3031,7 @@ def rip_disc(
                     disc.db_mapping = disc_info.get("tracks", {})
                     disc.info_log = disc_info.get("info_log") or disc_info.get("raw_info_log")
                     disc.raw_db_query = disc_info.get("raw_db_query")
+                    disc.min_title_length = scanned_min_title_length(disc_info)
 
                 # Raw TheDiscDB response for raw/disc_db_query.json (labeling audit). Payload / DB
                 # cache may omit it; fetch once before rip when we have a hash.
@@ -4460,6 +4461,7 @@ def load_disc_info(self, disc_num: str, mount: str):
         disc.titles = disc_info.get("titles", {})
         disc.db_mapping = disc_info.get("tracks", {})
         disc.info_log = disc_info.get("info_log") or disc_info.get("raw_info_log")
+        disc.min_title_length = scanned_min_title_length(disc_info)
     except Exception as exc:
         # Fallback to old method for backward compatibility
         disc.load_db_info(allow_reentrant=True)
@@ -5181,6 +5183,7 @@ def _run_prep_phase(self, job_id: str):
                                                     failure_kind="precondition")
                 return
         disc = Disc(job.disc_num, job.mount_point)
+        disc.min_title_length = scanned_min_title_length(job.disc_payload)
         # Load disc map - use source_dir if files not moved, otherwise use raw (where disc map should still exist)
         disc_map_source = None
         if not files_already_moved and source_dir:

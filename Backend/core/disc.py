@@ -336,6 +336,20 @@ def persist_raw_progress_log(output_folder: str, log: str) -> None:
         f.write(log)
 
 
+def scanned_min_title_length(payload: dict | None) -> int:
+    """The --minlength a job's disc was scanned with.
+
+    Payloads from before the setting existed don't record it; those scans
+    always ran with 0 (MKVAUTO_MIN_TITLE_LENGTH was unset in practice), and
+    the rip must match the scan's title numbering, so 0 is the safe fallback.
+    """
+    try:
+        value = (payload or {}).get("makemkv_min_title_length")
+        return max(0, int(value)) if value is not None else 0
+    except (TypeError, ValueError):
+        return 0
+
+
 class Disc:
     """
     Encapsulates disc ripping and renaming logic.
@@ -361,6 +375,10 @@ class Disc:
         self.release_discs = []
         self.label_required = False
         self.info_log = None  # raw makemkv info output when available
+        # MakeMKV --minlength this disc was scanned with. MakeMKV numbers titles
+        # after filtering, so every later info scan and rip of the disc must use
+        # the same value. None = not known; see effective_min_title_length().
+        self.min_title_length: Optional[int] = None
         # Movie data from DiscDB
         self.tmdb_id = None
         self.tmdb_type = None
@@ -539,6 +557,17 @@ class Disc:
         self.load_db_info()
         self.load_disc_map(output_folder)
 
+    def effective_min_title_length(self) -> int:
+        """--minlength for MakeMKV calls on this disc.
+
+        The value recorded at scan time when there is one, else the current
+        setting (a fresh scan from this object uses the setting too).
+        """
+        if self.min_title_length is not None:
+            return self.min_title_length
+        from core.settings import get_makemkv_min_title_length
+        return get_makemkv_min_title_length()
+
     def rip(
         self,
         output_folder: str,
@@ -585,7 +614,7 @@ class Disc:
                 except Exception:
                     pass
 
-            min_title_len = int(os.getenv("MKVAUTO_MIN_TITLE_LENGTH", "0"))
+            min_title_len = self.effective_min_title_length()
             src = self._makemkv_source_spec()
             os.makedirs(output_folder, exist_ok=True)
             progress_log_path = Path(output_folder) / "makemkv_progress.log"
@@ -608,7 +637,7 @@ class Disc:
                     logger.info(msg)
                     args = (
                         f"mkv {src} {title_idx} {output_folder} -r "
-                        f"--progress=-same --minlength=0"
+                        f"--progress=-same --minlength={min_title_len}"
                     )
                     seg_log, makemkv_pid = run_makemkv(
                         args, line_cb=log_hook, log_path=progress_log_path,
@@ -762,7 +791,7 @@ class Disc:
                 self.titles = {}
             else:
                 logger.info("No titles_map.json or disc_info.json found, scanning disc to generate map")
-                min_title_len = int(os.getenv("MKVAUTO_MIN_TITLE_LENGTH", "0"))
+                min_title_len = self.effective_min_title_length()
                 # Use robot mode (-r) so downstream parsing can read MSG/TINFO/SINFO lines.
                 args = f"info {self._makemkv_source_spec()} -r --minlength={min_title_len}"
                 log, _ = run_makemkv(args, log_path=Path(output_folder) / "makemkv_info.log")
@@ -803,7 +832,7 @@ class Disc:
         
         try:
             # Robot mode (-r) ensures MSG/TINFO/SINFO lines are present for parsing.
-            min_title_len = int(os.getenv("MKVAUTO_MIN_TITLE_LENGTH", "0"))
+            min_title_len = self.effective_min_title_length()
             func_logger.debug("Starting makemkv info scan in fallback disc_num=%s mount_point=%s", self.disc_num, self.mount_point)
             log, _ = run_makemkv(f"info {self._makemkv_source_spec()} -r --minlength={min_title_len}")
             self.info_log = log

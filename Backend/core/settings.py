@@ -35,6 +35,11 @@ _KNOWN_TOP_LEVEL = frozenset({
     # Days a failed copy's files are kept before cleanup deletes them (#877).
     # 0 keeps them until the user dismisses the job.
     "failed_rip_retention_days",
+    # MakeMKV --minlength (seconds) for every scan and rip. Titles shorter than
+    # this are not listed, ripped or previewed. MakeMKV's own default is 120;
+    # 0 lists every title (menus, bumpers, the hundreds of sub-second clips on
+    # some extras discs).
+    "makemkv_min_title_length",
     "path_template_movie",
     "path_template_series",
     # Auto-rip toggle (#331). When enabled and a disc finishes scanning,
@@ -68,6 +73,9 @@ SUPPORT_PROMPT_MIN_RIPS = 5
 SUPPORT_PROMPT_SNOOZE_DAYS = 90
 # After this many "maybe later"s, stop asking permanently.
 SUPPORT_PROMPT_MAX_DISMISSALS = 3
+
+# MakeMKV's own default minimum title length, in seconds.
+MAKEMKV_MIN_TITLE_LENGTH_DEFAULT = 120
 
 
 def _default_settings() -> dict:
@@ -104,6 +112,7 @@ def _default_settings() -> dict:
         "eject_after_copy": False,
         "eject_on_restart": False,
         "failed_rip_retention_days": 7,
+        "makemkv_min_title_length": MAKEMKV_MIN_TITLE_LENGTH_DEFAULT,
         "path_template_movie": None,   # Custom path template for movies (#131), e.g. "{type_dir}/{movie} ({year})/{title}.{resolution}.mkv"
         "path_template_series": None,   # Custom path template for series (#131)
         "first_time_setup_complete": False,
@@ -269,6 +278,23 @@ def set_ffmpeg_detection_enabled(enabled: bool) -> None:
         dev = {}
     dev["ffmpeg_detection_enabled"] = bool(enabled)
     save_settings({"dev": dev})
+
+
+MAKEMKV_MIN_TITLE_LENGTH_MAX = 3600
+
+
+def get_makemkv_min_title_length() -> int:
+    """Seconds passed to MakeMKV as ``--minlength`` for new scans.
+
+    A job keeps the value its disc was scanned with (``disc_payload
+    ["makemkv_min_title_length"]``): MakeMKV numbers titles after filtering, so
+    the rip must use the same value as the scan or title indexes shift.
+    """
+    try:
+        value = int(load_settings().get("makemkv_min_title_length", MAKEMKV_MIN_TITLE_LENGTH_DEFAULT))
+    except (TypeError, ValueError):
+        return MAKEMKV_MIN_TITLE_LENGTH_DEFAULT
+    return min(MAKEMKV_MIN_TITLE_LENGTH_MAX, max(0, value))
 
 
 def get_discdb_miss_workflow_with_prefill() -> bool:
