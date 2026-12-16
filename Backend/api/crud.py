@@ -2185,8 +2185,14 @@ def _reconcile_disc_title_from_scan_track(disc, title_row: models.DiscTitle, t: 
     title_row.display_size = t.get("display_size")
     # Scan-derived season/episode are automation's opinion; a user's
     # values on a reconciled row survive through resolution.
-    set_title_field(title_row, "season", _normalize_optional_int(t.get("season")), source="auto")
-    set_title_field(title_row, "episode", _normalize_optional_int(t.get("episode")), source="auto")
+    # A scan only has these when DiscDB tracks were merged into it. Once a disc
+    # is linked to a release, the lookup is answered from our DB without tracks
+    # (get_discdb_data_from_db), so a missing value means "not known by this
+    # scan", not "cleared": keep what the first scan stored.
+    for field in ("season", "episode"):
+        value = _normalize_optional_int(t.get(field))
+        if value is not None:
+            set_title_field(title_row, field, value, source="auto")
     title_row.chapters = t.get("chapters") or t.get("chapters_info")
     title_row.streams = t.get("streams") or []
     title_row.language_code = t.get("language_code")
