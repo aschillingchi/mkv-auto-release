@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A series could turn into an unrelated movie when labelling.** TMDB numbers movies and TV shows separately, but a title was looked up by number alone. With The Empire Strikes Back (movie 1891) in the library, choosing Rome (TV 1891) linked the disc to the film and switched it to Movie. Titles are now matched by number and type, and both can be in the library.
+
 ## [1.8.1] - 2026-12-21
 
 ### Added

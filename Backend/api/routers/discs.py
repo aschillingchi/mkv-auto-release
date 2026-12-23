@@ -4027,14 +4027,10 @@ def create_movie_for_disc(
     if not disc:
         raise HTTPException(404, detail="Disc not found")
 
-    # Reuse an existing movie when the tmdb_id matches; otherwise create.
+    # Reuse an existing movie when the TMDB id and type match; otherwise create.
     movie = None
     if movie_data.tmdb_id:
-        movie = (
-            db.query(db_models.Movie)
-            .filter(db_models.Movie.tmdb_id == movie_data.tmdb_id)
-            .first()
-        )
+        movie = crud.find_movie_by_tmdb(db, movie_data.tmdb_id, movie_data.tmdb_type)
     if movie is None:
         movie = db_models.Movie(
             name=movie_data.name,

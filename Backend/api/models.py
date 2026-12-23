@@ -27,11 +27,16 @@ def _uuid_str():
 
 class Movie(Base):
     __tablename__ = "movies"
+    # TMDB numbers movies and TV shows separately, so an id is only unique
+    # within its type (movie/1891 and tv/1891 are different titles).
+    __table_args__ = (
+        UniqueConstraint("tmdb_id", "tmdb_type", name="uq_movies_tmdb_id_type"),
+    )
 
     id = Column(String, primary_key=True, default=_uuid_str)
     name = Column(String, nullable=False)
     production_year = Column(Integer, nullable=True)
-    tmdb_id = Column(String, nullable=True, unique=True)
+    tmdb_id = Column(String, nullable=True)
     tmdb_type = Column(String, nullable=True)  # "movie" or "tv"
     cover_url = Column(Text, nullable=True)  # TMDB poster URL
     cover_path = Column(Text, nullable=True)  # Local file path after download

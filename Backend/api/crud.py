@@ -21,7 +21,11 @@ from core.utils import (
 from parsing.disc_parser import hydrate_disc_payload
 from core.settings import get_discdb_miss_workflow_with_prefill
 from core.title_type_normalize import normalize_title_type_for_storage as _canonical_disc_title_type
-from core.tmdb_scraper import fetch_tmdb_metadata_for_id, normalize_tmdb_id_str
+from core.tmdb_scraper import (
+    fetch_tmdb_metadata_for_id,
+    normalize_tmdb_id_str,
+    normalize_tmdb_type_for_scrape,
+)
 from core.release_link_validation import (
     normalize_gtin_from_discdb,
     release_link_ready as release_link_ready_for_disc,
@@ -340,10 +344,62 @@ def _title_case(name: str | None) -> str | None:
     return " ".join(w.capitalize() if w else "" for w in str(name).split())
 
 
+def find_movie_by_tmdb(
+    db: Session,
+    tmdb_id: str | int | None,
+    tmdb_type: str | None,
+    *,
+    exclude_movie_id: str | None = None,
+) -> models.Movie | None:
+    """
+    Find a movie row by TMDB id *and* type. TMDB numbers movies and TV shows
+    separately, so the id alone can point at an unrelated title.
+
+    A row with no stored type still matches, and so does any row when the
+    caller doesn't know the type; an exact type match is always preferred.
+    """
+    tid = normalize_tmdb_id_str(tmdb_id)
+    if not tid:
+        return None
+    query = db.query(models.Movie).filter(models.Movie.tmdb_id == tid)
+    if exclude_movie_id:
+        query = query.filter(models.Movie.id != exclude_movie_id)
+    rows = query.order_by(models.Movie.created_at, models.Movie.id).all()
+    if not (tmdb_type or "").strip():
+        return rows[0] if rows else None
+    wanted = normalize_tmdb_type_for_scrape(tmdb_type)
+    untyped = None
+    for row in rows:
+        if not (row.tmdb_type or "").strip():
+            untyped = untyped or row
+        elif normalize_tmdb_type_for_scrape(row.tmdb_type) == wanted:
+            return row
+    return untyped
+
+
+def _tmdb_type_from_payload(payload: dict) -> str | None:
+    """
+    'movie' / 'tv' when the payload says which, else None.
+
+    group_type == "movie" is only the form's default, so on its own it does
+    not count as knowing the type.
+    """
+    media_hint = payload.get("media_type") or payload.get("title_type")
+    group_type = str(payload.get("group_type") or "").strip().lower()
+    if not (payload.get("tmdb_type") or media_hint or group_type in ("series", "tv")):
+        return None
+    return normalize_tmdb_type_for_scrape(
+        payload.get("tmdb_type"),
+        media_type=media_hint,
+        group_type=group_type,
+        title_type=payload.get("title_type"),
+    )
+
+
 def _ensure_movie_from_discdb(db: Session, payload: dict) -> str | None:
     """
     Ensure a movie exists from DiscDB data. Only creates movies if TMDB ID is present.
-    Looks up existing movie by TMDB ID if available.
+    Looks up existing movie by TMDB ID and type if available.
     Returns movie_id or None if movie data is insufficient or no TMDB ID.
 
     For new rows, prefers TMDB page scrape (same as /movies/lookup) for name, year, type, and poster;
@@ -354,7 +410,7 @@ def _ensure_movie_from_discdb(db: Session, payload: dict) -> str | None:
     if not tmdb_id:
         return None
 
-    existing = db.query(models.Movie).filter(models.Movie.tmdb_id == tmdb_id).first()
+    existing = find_movie_by_tmdb(db, tmdb_id, _tmdb_type_from_payload(payload))
     if existing:
         return existing.id
 
